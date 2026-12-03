@@ -7,14 +7,16 @@ Build **Cordicepts**, Toby's personal, AI-hackable daily-driver Linux browser on
 Strict zero-phone-home network policy: no telemetry, crash uploads, Safe Browsing pings, sync, or background Google services. No default search engine ships out of the box. Chromium's built-in password manager and autofill are disabled by default so users can plug in their own Password/Autofill Plugin (Bitwarden, 1Password, local vault, or none). Widevine DRM is gated behind a swappable Widevine Plugin; Milestone 1 verifies Castlabs ECS makes zero Google CDM calls while that Plugin is disabled.
 
 ## Storage & Plugin Loading (Linux XDG Split)
-- **Config:** `~/.config/cordicepts/cordis.yml` (plus `--config` override) for plain-text config, and `~/.config/cordicepts/plugins/` for local user Plugins (in addition to explicit paths or npm packages in `cordis.yml`).
+- **Config:** `~/.config/cordicepts/cordis.yml` (plus `--config` override) for plain-text config, and `~/.config/cordicepts/plugins/` for local user Plugins (in addition to explicit paths or npm packages in `cordis.yml`). First run generates an explicit, commented starter `cordis.yml` listing every active Core Plugin (zero hidden magic; `--safe-mode` recovers if broken).
 - **Data:** `~/.local/share/cordicepts/` for **Profile Data** (persistent cookies, logins, optional session state) and `~/.local/share/cordicepts/plugin-data/<plugin>/` for **Plugin Storage**.
 - **Cache:** `~/.cache/cordicepts/` for Chromium cache and structured hot-reload logs (`cordicepts.log`).
+- **v1 trust model:** Neovim/Hyprland style — plain readable local `.ts` files the user inspects themselves, with no built-in plugin store or auto-downloads; sandboxing is deferred to v2+ (see ADR-003).
 
 ## Host Primitives (Thin Host)
-- Widevine-capable Electron + upstream Cordis on Linux/Omarchy, single-instance lock (`cordicepts <url>` opens a tab in the running window), and multi-window support.
-- Window and sandboxed **Page View** (`WebContentsView`) lifecycle + bounds alignment, named **Slots**, **Overlay Slots**, **Theme Tokens**, **Command Service**, **PageScript Service** (scoped JS and scoped per-site CSS with URL pattern matching, unwound via `ctx.effect()`), composable **Network Hook** (`ctx.net`), and **Plugin Storage Service** (`ctx.storage`).
-- Plain HTML/CSS/TS inside Slots (no React or bundler).
+- Widevine-capable Electron + a single Cordis runtime in Electron's main process on Linux/Omarchy, single-instance lock (`cordicepts <url>` opens a tab in the running window), and multi-window support. An invisible in-memory TypeScript loader lets `.ts` Plugins run with zero manual build step.
+- Window and sandboxed **Page View** (`WebContentsView`) lifecycle + bounds alignment. The Host owns live tabs and Page Views so UI Plugins stay stateless on hot-reload and never close or refresh open web pages.
+- Named **Slots**, **Overlay Slots**, and a Host-managed **Slot Bridge** (`ctx.slots.register(...)`) that automatically mounts plain HTML/CSS/TS (no React or bundler, no manual Electron IPC), provides a typed message bridge, and tears down via `ctx.effect()`. Also **Theme Tokens**, **Command Service**, **PageScript Service** (scoped JS and scoped per-site CSS with URL pattern matching, unwound via `ctx.effect()`), composable **Network Hook** (`ctx.net`), and **Plugin Storage Service** (`ctx.storage`).
+- Core Plugins expose Cordis services (`ctx.inject`) so other Plugins can extend them (for example, 3-dot menu items or URL bar icons). Every Plugin declares a typed **Plugin Schema** (`schemastery`) that drives `cordis.yml` validation, last-known-good rollback, and auto-generated Settings Plugin UI fields.
 - Clean standard Linux Chromium User-Agent by default (strips `Electron/...`; overridable per-site by Plugin).
 - `target="_blank"` new tabs and OAuth popup windows, HTML5 fullscreen video, Chromium-style error pages with explicit "Proceed anyway" for self-signed HTTPS certs, and a confirmation prompt before handing external protocol links (`mailto:`, `magnet:`, etc.) to `xdg-open`.
 - Validated hot-reload: validate `cordis.yml` before applying and keep the last-known-good config running with a non-blocking error banner on syntax errors; isolate broken Plugin errors so open tabs never crash; `--safe-mode` CLI flag boots Core Plugins only; deterministic `cordis.yml` order (later Plugins override earlier keybindings; UI Slot items follow `cordis.yml` order with an optional `order` number).
@@ -32,7 +34,7 @@ Right-click Context Menu Plugin (Copy, Paste, Open in new tab, Inspect), Find-in
 - Optional/personal Plugins (Vim hints, ad block, SponsorBlock, Bitwarden/1Password autofill, history/bookmarks, optional AI Composer Plugin).
 - AppImage/PKGBUILD packaging (local dev runs only until the PoC is proven).
 - Chrome Web Store extensions (dropped permanently; see ADR-001).
-- Untrusted Plugin sandboxing (deferred; see ADR-003).
+- Untrusted Plugin sandboxing and a plugin store (deferred to v2+; v1 uses the Neovim/Hyprland trust model of plain readable local `.ts` files, see ADR-003).
 
 ## Open Risks to Validate in Milestone 1
 1. Widevine-enabled Electron (e.g., Castlabs ECS) behavior on Omarchy/Wayland, and verifying zero Google CDM phone-home when the Widevine Plugin is disabled.
