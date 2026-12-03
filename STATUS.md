@@ -1,6 +1,7 @@
 # Status
 
-- **Phase:** Weekend PoC setup (pre-code).
-- Starter docs (`SPEC.md`, `GLOSSARY.md`, `docs/adr/001`–`004`) are committed on `dev`.
-- The weekend PoC Definition of Done is currently being refined with Toby before scaffolding code.
+- **Phase:** Design checkpoint committed on `dev`. Grilling is still open before scaffolding code.
+- Docs on `dev` now cover the M1/M2 staged plan, glossary terms, and ADRs 001–008.
+- **Milestone 1:** Bootable Chromium-looking skeleton (thin Host, Core Chrome Plugins, privacy/Widevine gates, AI-ready Plugin SDK) as local dev runs.
+- **Milestone 2:** Everyday polish as Core Plugins (context menu, find-in-page, downloads, permissions, session restore, private windows, Settings UI, local Unix-socket CLI).
 - **Git workflow:** `dev` is the only working branch; one `dev` -> `main` PR at a time.

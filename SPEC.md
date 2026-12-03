@@ -1,30 +1,41 @@
 # Cordicepts — Starter Spec (Weekend PoC & v1 Direction)
 
-## Goal
-Build **Cordicepts**, a Chromium-in-Electron web browser modeled on DeepSeek Harness's Cordis "everything is a plugin" architecture, configured in plain text, where the built-in Host is as small as possible and browser features live in swappable Cordis TypeScript plugins.
+## Vision & Purpose
+Build **Cordicepts**, Toby's personal, AI-hackable daily-driver Linux browser on Cordis's "everything is a plugin" architecture and plain-text config. The Host stays as small as possible; browser features live in swappable Cordis TypeScript Plugins. The project is public, with clean docs and plugin boundaries, so the open-source Linux community can run, extend, and fork it from day one.
 
-## Weekend PoC Scope
-- **Target OS:** Linux / Omarchy first.
-- **Engine:** Chromium via a Widevine-enabled Electron build (for DRM streaming like Netflix and Spotify).
-- **Plugin runtime:** Upstream/existing Cordis package directly (no custom loader).
-- **Plain-text config:** `~/.config/cordicepts/cordis.yml` with a `--config` override flag.
-- **Hot reload:** Watch `cordis.yml` and plugin files; reload plugins live with clean teardown via `ctx.effect()`.
-- **Host responsibilities:**
-  - Window lifecycle and layout **Slots** (top bar, status bar, sidebar).
-  - Sandboxed **Page Views** (`WebContentsView`) for web content.
-  - Plain-text `cordis.yml` loader + hot-reload watcher.
-  - Scoped **PageScript Service** (`ctx.pageScript`) so plugins can inject and cleanly tear down scripts in Page Views.
-- **UI rendering:** Plain HTML/CSS/TS inside Slots (no React or bundler step).
-- **Mandatory Core Plugins (bare skeleton only for PoC):**
-  1. URL bar plugin (mounted in top Slot)
-  2. Tabs plugin (mounted in top Slot)
-  3. Navigation controls plugin (back, forward, reload)
-- **Explicitly out of scope for the PoC:**
-  - Optional/personal plugins (Vimium-style hints, ad blocker, SponsorBlock, Bitwarden, history/bookmarks).
-  - Chrome Web Store extensions (dropped permanently; see ADR-001).
-  - Sandboxing for untrusted community plugins (deferred; see ADR-003).
+## Privacy Stance ("Ungoogled Chromium — NO GOOGLE")
+Strict zero-phone-home network policy: no telemetry, crash uploads, Safe Browsing pings, sync, or background Google services. No default search engine ships out of the box. Chromium's built-in password manager and autofill are disabled by default so users can plug in their own Password/Autofill Plugin (Bitwarden, 1Password, local vault, or none). Widevine DRM is gated behind a swappable Widevine Plugin; Milestone 1 verifies Castlabs ECS makes zero Google CDM calls while that Plugin is disabled.
 
-## Open Risks to Validate in the PoC
-1. Widevine-enabled Electron (e.g., Castlabs ECS) behavior on Omarchy / Wayland.
-2. Keeping `WebContentsView` bounds aligned when Slot plugins resize or hot-reload.
-3. Clean teardown of `PageScript` listeners on plugin hot-reload so nothing leaks into open tabs.
+## Storage & Plugin Loading (Linux XDG Split)
+- **Config:** `~/.config/cordicepts/cordis.yml` (plus `--config` override) for plain-text config, and `~/.config/cordicepts/plugins/` for local user Plugins (in addition to explicit paths or npm packages in `cordis.yml`).
+- **Data:** `~/.local/share/cordicepts/` for **Profile Data** (persistent cookies, logins, optional session state) and `~/.local/share/cordicepts/plugin-data/<plugin>/` for **Plugin Storage**.
+- **Cache:** `~/.cache/cordicepts/` for Chromium cache and structured hot-reload logs (`cordicepts.log`).
+
+## Host Primitives (Thin Host)
+- Widevine-capable Electron + upstream Cordis on Linux/Omarchy, single-instance lock (`cordicepts <url>` opens a tab in the running window), and multi-window support.
+- Window and sandboxed **Page View** (`WebContentsView`) lifecycle + bounds alignment, named **Slots**, **Overlay Slots**, **Theme Tokens**, **Command Service**, **PageScript Service** (scoped JS and scoped per-site CSS with URL pattern matching, unwound via `ctx.effect()`), composable **Network Hook** (`ctx.net`), and **Plugin Storage Service** (`ctx.storage`).
+- Plain HTML/CSS/TS inside Slots (no React or bundler).
+- Clean standard Linux Chromium User-Agent by default (strips `Electron/...`; overridable per-site by Plugin).
+- `target="_blank"` new tabs and OAuth popup windows, HTML5 fullscreen video, Chromium-style error pages with explicit "Proceed anyway" for self-signed HTTPS certs, and a confirmation prompt before handing external protocol links (`mailto:`, `magnet:`, etc.) to `xdg-open`.
+- Validated hot-reload: validate `cordis.yml` before applying and keep the last-known-good config running with a non-blocking error banner on syntax errors; isolate broken Plugin errors so open tabs never crash; `--safe-mode` CLI flag boots Core Plugins only; deterministic `cordis.yml` order (later Plugins override earlier keybindings; UI Slot items follow `cordis.yml` order with an optional `order` number).
+
+## Milestone 1 — Bootable Chromium-Looking Skeleton (Local Dev Runs)
+- **First-open look:** Modeled on Chromium Refresh 2023 minus unused features. Frameless Chromium-style tab strip with no window buttons (Omarchy tiling style), rounded active tab, favicons, loading spinner, audio/mute icon, smooth tab open/close/hover and drag-to-reorder animations, and a configurable tab overflow mode (Chromium `shrink` default, Firefox `scroll` option).
+- **Core Plugins:** Tab Strip, Nav Controls (back/forward/reload), Pill URL Bar (no default search engine; optional search engine in `cordis.yml`), Minimal 3-dot Menu (`New tab`, `New window`, zoom `- / 100% / +`, `Reload cordis.yml / plugins`, `Open DevTools`, `Quit`), Hover URL Preview Pill (bottom-left Overlay Slot), Theme Plugin (Omarchy live theme when detected, Chromium Refresh 2023 auto light/dark fallback), Chromium Keybindings Plugin (swappable for Vim), Privacy Core Plugin (block 3rd-party cookies, HTTPS-first, GPC), and Widevine DRM gate Plugin.
+- **Startup:** Loads `homepage` from `cordis.yml` if set, otherwise a clean blank themed page. New tabs (`+` / `Ctrl+T`) open a clean blank themed page.
+- **AI-hackability deliverables:** Tiny typed Plugin SDK (`types/host.d.ts`), concise `PLUGIN_AUTHORING.md` with examples, and structured hot-reload logs.
+
+## Milestone 2 — Everyday Polish (Core Plugins on Thin Host Primitives)
+Right-click Context Menu Plugin (Copy, Paste, Open in new tab, Inspect), Find-in-Page (`Ctrl+F`) Plugin, Downloads Plugin (`~/Downloads`), Site Permissions Prompt Plugin (Chromium-style allow/block overlay for mic/camera/notifications/clipboard), Session Restore Plugin (off by default, opt-in via `cordis.yml`), Private / Incognito Windows (in-memory session, zero disk writes, distinct header tint), basic visual Settings Core Plugin (reads/writes `cordis.yml` and triggers hot-reload), and an opt-in local Unix-socket CLI Control Plugin (zero open TCP ports).
+
+## Explicitly Deferred / Out of Scope for M1–M2
+- Optional/personal Plugins (Vim hints, ad block, SponsorBlock, Bitwarden/1Password autofill, history/bookmarks, optional AI Composer Plugin).
+- AppImage/PKGBUILD packaging (local dev runs only until the PoC is proven).
+- Chrome Web Store extensions (dropped permanently; see ADR-001).
+- Untrusted Plugin sandboxing (deferred; see ADR-003).
+
+## Open Risks to Validate in Milestone 1
+1. Widevine-enabled Electron (e.g., Castlabs ECS) behavior on Omarchy/Wayland, and verifying zero Google CDM phone-home when the Widevine Plugin is disabled.
+2. Keeping `WebContentsView` bounds aligned when Slot Plugins resize or hot-reload.
+3. Clean teardown of `PageScript` and `Network Hook` listeners on hot-reload so nothing leaks into open tabs.
+4. Overlay Slot focus and click-through behavior on Wayland.
