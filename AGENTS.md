@@ -2,15 +2,23 @@
 
 These rules are for **OpenCode Desktop + DeepSeek 1017**, and are compatible with Cursor Cloud Agents.
 
+## Task Kickoff Prompt
+
+Copy this into a **fresh** OpenCode session (one task only). Replace `<ID>` with the roadmap id (for example `M0.1`):
+
+```
+Work ONLY on task <ID> from ROADMAP.md in a fresh session: read STATUS.md, ROADMAP.md, docs/ARCHITECTURE.md, docs/DESIGN_TOKENS.md, SPEC.md, GLOSSARY.md, and the relevant docs/adr/ files first; touch only that task's listed Files; never auto-commit or auto-push; stop after pnpm test && pnpm typecheck pass (and the Visual Polish Gate on M1–M2 UI tasks) and wait for Toby's Omarchy smoke-test sign-off.
+```
+
 ## Before you code
 
-Read, in this order: `STATUS.md`, `ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN_TOKENS.md`, `SPEC.md`, `GLOSSARY.md`, and the relevant files in `docs/adr/`. Use the exact glossary terms: `Host`, `Plugin`, `Core Plugin`, `Optional Plugin`, `Page View`, `Slot`, `Slot Bridge`, `PageScript Service`, `Chrome`, `Theme Tokens`, `Overlay Slot`, `Command Service`, `Network Hook`, `Plugin Storage`, `Plugin Schema`, `Profile Data`, and `Safe Mode`.
+Read, in this order: `STATUS.md`, `ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN_TOKENS.md`, `SPEC.md`, `GLOSSARY.md`, and the relevant files in `docs/adr/`. Use the exact glossary terms: `Host`, `Plugin`, `Core Plugin`, `Optional Plugin`, `Plugin Category`, `Page View`, `Page Service`, `Slot`, `Slot Bridge`, `PageScript Service`, `Chrome`, `Theme Tokens`, `Overlay Slot`, `Command Service`, `Keybinding Engine`, `Network Hook`, `Notify Hook`, `Host Event Bus`, `Fail-Closed`, `Plugin Storage`, `Plugin Schema`, `Profile Data`, and `Safe Mode`.
 
-`ROADMAP.md` is the implementation plan (`M0`–`M5` to `v1.0.0`). `SPEC.md` is the product vision. Do not treat the spec as permission to enlarge the current task.
+`ROADMAP.md` is the implementation plan (27 tasks, `M0`–`M5` to `v1.0.0`). `SPEC.md` is the product vision. Do not treat the spec as permission to enlarge the current task.
 
 ## Strict anti-drift workflow
 
-- Work on **ONE** task at a time from `ROADMAP.md`.
+- Work on **ONE** task at a time from `ROADMAP.md`. Use one fresh OpenCode session per task.
 - Never bundle multiple tasks, never stub features, never build out-of-scope items, and never skip ahead.
 - Touch only the **Files** listed for that task (plus its tests). Keep diffs small and readable.
 - Do not invent Host services, folder layers, sizes, colors, or dependencies that the task and architecture docs do not name.
@@ -18,6 +26,7 @@ Read, in this order: `STATUS.md`, `ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DE
 ## Verification gate
 
 - Run `pnpm test && pnpm typecheck` before finishing.
+- **Visual Polish Gate (every M1–M2 UI task):** launch `pnpm dev` on Omarchy, verify the UI against `docs/DESIGN_TOKENS.md`, and fix any jank, misaligned bounds, or off-token styling before asking for sign-off.
 - Summarize test results concisely — do not dump logs.
 - Present that task's **Manual Omarchy smoke test** checklist to Toby and **wait for his sign-off** before checking off the task or starting the next one.
 
@@ -26,21 +35,23 @@ Read, in this order: `STATUS.md`, `ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DE
 - `dev` is the only working branch.
 - Never create feature or task branches.
 - Never force-push.
+- **Never auto-commit or auto-push.** After `pnpm test && pnpm typecheck` pass (and the Visual Polish Gate on M1–M2 UI tasks), stop and wait for Toby's Omarchy smoke-test sign-off. He will commit, or tell you to.
 - Never push or merge to `main` without Toby's explicit approval. The only planned merge is `M5.2`.
 
 ## Product rules (do not violate)
 
-- **Thin Host:** One upstream Cordis runtime in the Electron main process. Browser features live in swappable Core Plugins. Use upstream `cordis` directly — no custom loader, no React, no bundler, no abstract factory layers (see `docs/ARCHITECTURE.md`, ADR-006, ADR-009).
-- **Host owns live tabs / Page Views.** UI Plugins stay stateless on hot-reload and must never close or reload open pages. Slot UI is plain HTML/CSS/TS via the Host-managed Slot Bridge.
+- **Thin Host / fail-closed switchboard:** One upstream Cordis runtime in the Electron main process. Browser features live in swappable Core Plugins. The Host defines zero keyboard shortcuts and ships no built-in URL-bar history, bookmarks, or search. Use upstream `cordis` directly — no custom loader, no React, no bundler, no abstract factory layers (see `docs/ARCHITECTURE.md`, ADR-006, ADR-009, ADR-010).
+- **Host owns live tabs / Page Views.** UI Plugins stay stateless on hot-reload and must never close or reload open pages. Slot UI is plain HTML/CSS/TS via the Host-managed Slot Bridge. `cordicepts://` pages are claimed through the `ctx.pages` Internal Page Registry.
 - **Zero-Google / zero-phone-home** (ADR-008): no telemetry, crash uploads, Safe Browsing, sync, or background Google services. No default search engine. Built-in password manager and autofill stay disabled. The Widevine Plugin is **OFF by default**; call Castlabs ECS `components.whenReady()` only when it is explicitly enabled in `cordis.yml` (ADR-002).
-- **`cordicepts://` parity:** `PageScript` and `before-input-event` keybindings apply uniformly to web pages and internal pages (`cordicepts://newtab`, `cordicepts://settings`, `cordicepts://error`) — no Chrome-style dead zones.
+- **`cordicepts://` parity:** `PageScript` (including two-way `send` / `onMessage`) and `ctx.keys` keybindings apply uniformly to web pages and internal pages — no Chrome-style dead zones.
 - **Network Hook:** The Host owns the single Electron `webRequest` listener per hook and dispatches Plugins in deterministic `cordis.yml` order (first cancel/redirect wins; header edits chain).
-- **Overlay Slots** size tightly to their visible bounding box, hide when closed, and dismiss on outside click (ADR-005). Never use a full-window transparent overlay.
-- **Config:** Plain-text `cordis.yml` is the source of truth (XDG split, explicit first-run starter, Plugin Schemas, validated hot-reload with last-known-good rollback, `--safe-mode`). Later Plugins override earlier keybindings; Slot items follow `cordis.yml` order (optional `order`).
-- **v1 trust model:** Neovim/Hyprland style — plain readable local `.ts` Plugins, no plugin store or auto-downloads (ADR-003).
+- **Fail-closed hooks:** If no plugin handles downloads, permissions, popups, or external links (and the same pattern elsewhere), deny or block and emit a rate-limited `ctx.notify` error with a fix suggestion (plus `cordicepts.log`). If no Notification Plugin is loaded, fall back to the log.
+- **Overlay Slots** size tightly to their visible bounding box, hide when closed, and dismiss on outside click (ADR-005). Never use a full-window transparent overlay. Hide all top chrome slots during HTML5 fullscreen video.
+- **Config:** `~/.config/cordicepts/cordis.yml` is the single source of truth (XDG split, explicit first-run starter, Plugin Schemas and categories, `enabled: false`, comment-preserving Settings writes, validated hot-reload with last-known-good rollback, `--safe-mode`). Later Plugins override earlier keybindings; Slot items follow `cordis.yml` order (optional `order`).
+- **v1 trust model:** Neovim/Hyprland style — plain readable local `.ts` Plugins, no plugin store or auto-downloads (ADR-003). Local names auto-resolve under `~/.config/cordicepts/plugins/`. `cordicepts plugin install <git-url>` is an explicit, user-initiated clone.
 - **UI measurements** come only from `docs/DESIGN_TOKENS.md`.
 - **Tooling:** `pnpm`, TypeScript, and `Vitest` for headless unit tests of Host services, config validation/rollback, the `ctx.net` pipeline, and Plugin lifecycle.
-- Linux / Omarchy first. Optional Plugins and packaging are after `v1.0.0`.
+- Linux / Omarchy first. Native Wayland default (`--ozone-platform-hint=auto`). Optional Plugins and packaging are after `v1.0.0`.
 
 ## Efficiency
 

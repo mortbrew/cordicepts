@@ -6,7 +6,8 @@ A flat, boring map of the repo and the minimum Host contract. Read this before a
 
 ```
 src/host/          # Thin Host only: window, pages, slots, overlays, theme tokens,
-                   # commands, pageScript, net, storage, config, paths, flags, runtime
+                   # commands, keys, pageScript, net, storage, config, paths, flags,
+                   # runtime, events, notify, menus, downloads, protocols, omnibox
 src/plugins/       # Core Plugins, one folder each (theme, tab-strip, url-bar, …)
 src/renderer/      # Plain HTML/CSS/TS mounted into Slots / Overlay Slots / cordicepts:// pages
 src/sdk/           # Public Plugin SDK re-exports (types live in types/host.d.ts)
@@ -22,25 +23,38 @@ Cordicepts runs **one** upstream Cordis runtime in the Electron **main** process
 
 | Service | ctx | Owns |
 | --- | --- | --- |
-| Page Service | `ctx.pages` | Live tabs and `WebContentsView` lifecycle + bounds. The source of truth for open pages. |
+| Page Service | `ctx.pages` | Live tabs and `WebContentsView` lifecycle + bounds (the source of truth for open pages), plus the pluggable `cordicepts://<name>` Internal Page Registry. A Plugin claims an address with `ctx.pages.register(name, { html, css, ts })`. Unclaimed addresses show a small Host fallback note with a fix suggestion. |
 | Slot Bridge | `ctx.slots` | `ctx.slots.register(name, { html, css, ts, onMessage })` mounts plain UI into a named Slot and tears it down via `ctx.effect()`. |
 | Overlay Slots | `ctx.overlays` | Tightly-sized floating Chrome (bounding box only, hidden when closed, click-outside dismiss). |
 | Theme Tokens | `ctx.theme` | CSS variables from `docs/DESIGN_TOKENS.md`, populated by the Theme Core Plugin. |
 | Command Service | `ctx.commands` | Named actions (`new-tab`, `reload`, …) that keybinding and UI Plugins trigger or remap. |
-| PageScript Service | `ctx.pageScript` | Scoped JS + scoped per-site CSS with URL pattern matching, uniform on web and `cordicepts://`, torn down via `ctx.effect()`. |
+| Keybinding Engine | `ctx.keys` | Shortcut-free matching, including native multi-key sequences (`g g`, `g t`) and a `not-typing` guard. The Host defines zero shortcuts; `keybindings-chromium` (or a Vim plugin) registers all bindings and an `overrides` map (`Ctrl+Q: null`). |
+| PageScript Service | `ctx.pageScript` | Scoped JS + scoped per-site CSS with URL pattern matching, uniform on web and `cordicepts://`, plus a scoped two-way `send` / `onMessage` channel between a main-process Plugin and its injected PageScript, torn down via `ctx.effect()`. |
 | Network Hook | `ctx.net` | Host-owned single `webRequest` listener per hook; Plugins are dispatched in `cordis.yml` order (first cancel/redirect wins; header edits chain). |
+| Host Event Bus | `ctx.events` | Standard lifecycle events only: `tab:*`, `window:*`, `config:*`, `plugin:error`. Do not turn this into a general-purpose second bus; plugin-to-plugin feature hooks still use `ctx.inject`. |
+| Notify Hook | `ctx.notify` | Thin toast/error hook. The `notifications` Core Plugin renders toasts. If no Notification Plugin is loaded, messages fall back to `cordicepts.log`. Fail-closed hook errors are rate-limited here. |
+| Downloads Hook | `ctx.downloads` | `will-download` hook. The replaceable `downloads` Core Plugin handles saves. If no plugin is loaded, the Host blocks the download and notifies with a fix suggestion. |
+| Protocol Hook | `ctx.protocols` | External URL schemes (`magnet:`, `mailto:`, and other `xdg-open` targets). The replaceable `external-links` Core Plugin prompts before `xdg-open`. Other plugins may claim a scheme. |
+| Omnibox Hook | `ctx.omnibox` | URL bar suggestions only. The URL bar has zero built-in history, bookmarks, or search; those plugins (and an optional search plugin) register providers. |
+| Menu Registry | `ctx.menus` | Right-click Context Menu and 3-dot App Menu items. Plugins register and unregister their own items cleanly. |
 | Plugin Storage | `ctx.storage` | Per-plugin data under `~/.local/share/cordicepts/plugin-data/<plugin>/`. |
 
-Core Plugins may expose their own Cordis services with `ctx.inject(...)` so other Plugins can extend them (for example, adding a 3-dot menu item or a URL-bar icon). Consume those services the ordinary Cordis way — do not invent a second event bus.
+Core Plugins may expose their own Cordis services with `ctx.inject(...)` so other Plugins can extend them. The Tab Strip exposes a lightweight badge hook (`ctx.tabs.setBadge` / `clearBadge`, about 15 lines) so plugins such as audio/mute — and later sleeping tabs, containers, or ad-block status — can attach a small icon and click handler without modifying the Tab Strip.
 
-Every Plugin exports a typed `schemastery` **Plugin Schema** (typically `export const Config = Schema.object({ ... })`). That schema is the single source of truth for `cordis.yml` validation, last-known-good rollback, and auto-generated Settings fields.
+Every Plugin exports a typed `schemastery` **Plugin Schema** (typically `export const Config = Schema.object({ ... })`) and a `category` (`Appearance`, `Navigation`, `Privacy`, `System`, or `User Plugins`). That schema is the source of truth for `cordis.yml` validation, last-known-good rollback, and auto-generated Settings fields. Complex plugins may also provide a custom HTML settings panel. `~/.config/cordicepts/cordis.yml` is the single config file for all plugin settings in v1.0.0; Settings writes it with comment- and format-preserving YAML edits. Every plugin supports `enabled: false` (pause without wiping config or comments) as well as deleting its block. Each plugin is reachable at `cordicepts://settings/<plugin>` (grouped by category); toolbar and popover plugins may add a gear icon that jumps there.
+
+Local plugin names in `cordis.yml` resolve automatically to `~/.config/cordicepts/plugins/<name>.ts` (single-file, zero-dependency) or `~/.config/cordicepts/plugins/<name>/index.ts` (folder plugins may carry their own `package.json` and `node_modules`). `cordicepts plugin install <git-url>` clones into that folder and installs dependencies when needed.
+
+**Fail-closed:** when no plugin handles a hook (downloads, permissions, popups, external links, and the same pattern elsewhere), the Host denies or blocks by default and emits a rate-limited `ctx.notify` error with a fix suggestion (for example, which plugin to enable in `cordis.yml`), plus a `cordicepts.log` line. See ADR-010.
+
+**Sane grouping:** keep cohesive concerns in one Core Plugin with individual `cordis.yml` toggles (`privacy` bundles `site-data` clearing, `private-windows`, and `user-agent` overrides). Keep independently removable features as tiny Core Plugins (`zoom`, `devtools`, `print`, `pdf-viewer`, `downloads`, `notifications`).
 
 ## Anti-over-engineering rules
 
 - Use **upstream `cordis`** directly. No custom plugin loader, no wrapper framework, no invented lifecycle.
-- **No React, no bundler, no JSX.** UI is plain HTML/CSS/TS in `src/renderer/` mounted by the Slot Bridge. `.ts` Plugins load in-memory with no build step.
+- **No React, no bundler, no JSX.** UI is plain HTML/CSS/TS in `src/renderer/` mounted by the Slot Bridge. `.ts` Plugins load in-memory with no build step. Folder plugins may use their own `package.json` / `node_modules`; single-file plugins stay zero-dependency.
 - **No abstract factory layers**, service locators, or "just in case" interfaces. One file per Host service; one folder per Plugin.
 - The **Host owns all live tabs and Page Views**. UI Plugins are stateless views that re-attach on hot-reload and must never close, recreate, or reload open pages.
 - Plugin order is **deterministic from `cordis.yml`**: later Plugins override earlier keybindings; Slot items follow `cordis.yml` order (optional numeric `order`).
 - Invisible in-memory TypeScript loading and `ctx.effect()` teardown are the Plugin lifecycle. Do not add a compile step or a manual Electron IPC protocol for Slot UI.
-- Keep the Host thin. Browser features belong in swappable Core Plugins (ADR-006, ADR-009).
+- Keep the Host thin. Browser features belong in swappable Core Plugins (ADR-006, ADR-009, ADR-010). Do not hardcode shortcuts, downloads, menus, internal pages, or external-protocol handlers in the Host.
