@@ -9,7 +9,7 @@ Shared vocabulary for the owner, codebase, and AI coding agents. Use these exact
 - **Plugin Category:** A plugin-declared grouping used by Settings: `Appearance`, `Navigation`, `Privacy`, `System`, or `User Plugins`.
 - **Page View:** A single sandboxed Chromium web surface (`WebContentsView`) displaying one tab's web content.
 - **Page Service:** The Host service (`ctx.pages`) that owns live tabs and Page View lifecycle, and also the pluggable `cordicepts://<name>` **Internal Page Registry**. Plugins claim addresses such as `newtab`, `error`, `settings`, `downloads`, `history`, and `bookmarks`. Unclaimed addresses show a small Host fallback note.
-- **Slot:** A named UI region in the browser shell (such as the top bar, the compact `toolbar-widgets` Slot next to the URL bar, or a status bar) where a UI Plugin mounts plain HTML/CSS/TS.
+- **Slot:** A named UI region in the browser shell (such as a bar on any of the four edges, the compact `toolbar-widgets` Slot next to the URL bar, or a status bar) where a UI Plugin mounts plain HTML/CSS/TS.
 - **Slot Bridge:** The Host mechanism that lets main-process Cordis Plugins register plain HTML/CSS/TS UI and message handlers into renderer Slots with automatic `ctx.effect()` teardown and zero manual Electron IPC.
 - **PageScript Service:** The Host service that lets a Plugin inject and cleanly tear down scoped JS and per-site CSS (with URL pattern matching) inside a Page View, and talk to that script over a scoped two-way `send` / `onMessage` channel, without exposing raw Electron preload/IPC internals.
 - **Chrome:** The browser's own UI around web pages (tab strip, toolbar, menus, find bar, overlays), rendered by Plugins inside Host Slots and Overlay Slots.
@@ -25,4 +25,7 @@ Shared vocabulary for the owner, codebase, and AI coding agents. Use these exact
 - **Plugin Storage:** The Host service (`ctx.storage`) that stores each Plugin's data under `~/.local/share/cordicepts/plugin-data/<plugin>/`.
 - **Plugin Schema:** A Plugin's typed `schemastery` config declaration that drives `cordis.yml` validation, last-known-good rollback, and auto-generated fields in the Settings Plugin. Complex Plugins may also supply a custom HTML settings panel.
 - **Profile Data:** Persistent cookies, site logins, and optional session state under `~/.local/share/cordicepts/`, separate from plain-text config and cache.
+- **4-Edge Layout:** The Host chrome layout model. Plugins mount on `top`, `bottom`, `left`, or `right` (or `hidden`), with configurable `edge` and `order` in `cordis.yml`. Multiple edges can be active at once. The Host measures occupied edge thicknesses and places the Page View in the remaining rectangle. Default is Chromium Refresh 2023 (`tabs` + `toolbar` on `top`). See ADR-011.
+- **Chrome Visibility:** Per-plugin mode for a chrome bar: `visible` (default), `hidden` (off until toggled), or `auto-hide` (tucked away for a frameless page; a reveal command such as `Ctrl+L` shows it, then tucks it away after navigation).
+- **chrome.css:** An optional user stylesheet at `~/.config/cordicepts/chrome.css`, watched and live hot-reloaded by the Host for power-user Chrome tweaks (like a clean `userChrome.css`).
 - **Safe Mode:** A `--safe-mode` boot that loads Core Plugins only, plus fault isolation on hot-reload so a broken Plugin never crashes open tabs.

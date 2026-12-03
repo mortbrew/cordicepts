@@ -44,10 +44,10 @@ Personal / Optional Plugins and packaging come **after** `v1.0.0`.
 
 - [ ] **M0.3** Single-process Cordis runtime + invisible in-memory TypeScript loader + local plugin auto-discovery + file-watcher hot-reload + Plugin fault isolation.
 
-- **Goal:** One Cordis runtime in the Electron main process loads local `.ts` Plugins with no build step, watches them, and hot-reloads via `ctx.effect()` teardown. Non-built-in names in `cordis.yml` resolve automatically to `~/.config/cordicepts/plugins/<name>.ts` (single-file, zero-dependency) or `~/.config/cordicepts/plugins/<name>/index.ts` (folder plugin; may carry its own `package.json` and `node_modules`). A thrown Plugin error shows a non-blocking banner and never crashes the Host or open tabs.
+- **Goal:** One Cordis runtime in the Electron main process loads local `.ts` Plugins with no build step, watches them, and hot-reloads via `ctx.effect()` teardown. Non-built-in names in `cordis.yml` resolve automatically to `~/.config/cordicepts/plugins/<name>.ts` (single-file, zero-dependency) or `~/.config/cordicepts/plugins/<name>/index.ts` (folder plugin; may carry its own `package.json` and `node_modules`). Plugins declare Cordis `inject` for peer services as required or optional; if a required peer is disabled or missing, the plugin pauses cleanly and is logged (the actionable `ctx.notify` toast lands in M2.5) without crashing the Host or other plugins. A thrown Plugin error shows a non-blocking banner and never crashes the Host or open tabs.
 - **Files:** `src/host/runtime.ts`, `src/host/loader.ts`, `src/host/reload.ts`, a tiny test Plugin fixture (file and folder forms), and tests under `tests/host/`.
 - **Out of Scope:** Slot Bridge UI, Theme/Tab Strip Plugins, `ctx.net`, window chrome, and `cordicepts plugin install` (M4.4).
-- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover in-memory `.ts` loading, file vs. folder auto-discovery, hot-reload teardown, and a broken Plugin that cannot take down the runtime.
+- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover in-memory `.ts` loading, file vs. folder auto-discovery, hot-reload teardown, a broken Plugin that cannot take down the runtime, and a required `inject` peer missing (the dependent plugin pauses; the runtime stays up).
 - **Manual Omarchy smoke test:** Load a trivial local test Plugin from `~/.config/cordicepts/plugins/`, edit it, and confirm it reloads. Break the Plugin on purpose: the Host stays up, a non-blocking error appears, and (once a page exists) the page is not dropped.
 
 ### M0.4 — Frameless window, Page Service, and zero-Google shell
@@ -66,38 +66,38 @@ Personal / Optional Plugins and packaging come **after** `v1.0.0`.
 
 **Gate:** First open on Omarchy looks and animates like opening Chromium for the first time, minus unused features. Follow `docs/DESIGN_TOKENS.md` exactly; do not invent sizes, radii, or colors. Every task in this milestone has a Visual Polish Gate.
 
-### M1.1 — Slot Bridge and Theme Plugin
+### M1.1 — Slot Bridge, 4-edge Host layout, and Theme Plugin
 
-- [ ] **M1.1** Host-managed Slot Bridge (`ctx.slots.register` + `ctx.effect()` teardown) + CSS Theme Tokens + Theme Core Plugin (Omarchy live theme default, Chromium Refresh 2023 auto light/dark fallback).
+- [ ] **M1.1** Host-managed Slot Bridge (`ctx.slots.register` + `ctx.effect()` teardown) + 4-edge Host layout (`top` / `bottom` / `left` / `right` / `hidden`, multi-edge, auto-computed Page View rectangle) + chrome visibility (`visible` / `hidden` / `auto-hide`) + optional hot-reloaded `chrome.css` + CSS Theme Tokens + Theme Core Plugin (Omarchy live theme default, Chromium Refresh 2023 auto light/dark fallback).
 
-- **Goal:** Plugins register plain HTML/CSS/TS into named Slots through the Host-managed Slot Bridge with automatic teardown. Named slots include a compact `toolbar-widgets` Slot next to the URL bar (toolbar placement lands in M1.3) so plugins (Pomodoro, VPN status, live download speed) can mount small live badges/pills without touching the URL Bar plugin. Theme Tokens from `docs/DESIGN_TOKENS.md` are applied by the Theme Core Plugin (Omarchy live theme when present, otherwise Chromium Refresh 2023 auto light/dark).
-- **Files:** `src/host/slots.ts`, `src/host/theme.ts`, `src/plugins/theme/`, Slot CSS variable plumbing in `src/renderer/`, and tests under `tests/host/` and `tests/plugins/`.
-- **Out of Scope:** Tab Strip, URL bar, Overlay Slots, and menus.
-- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover Slot register/teardown, token application, and Omarchy vs. Chromium fallback selection.
-- **Visual Polish Gate:** Launch `pnpm dev` on Omarchy, verify tokens and Slot chrome against `docs/DESIGN_TOKENS.md`, and fix any jank before sign-off.
-- **Manual Omarchy smoke test:** A throwaway Slot render uses the live Omarchy theme when available, and the Chromium light/dark fallback when not. Reloading the Theme Plugin does not drop the open page. Tokens match `docs/DESIGN_TOKENS.md`.
+- **Goal:** Plugins register plain HTML/CSS/TS into named Slots through the Host-managed Slot Bridge with automatic teardown. Named slots include a compact `toolbar-widgets` Slot next to the URL bar (toolbar placement lands in M1.3) so plugins (Pomodoro, VPN status, live download speed) can mount small live badges/pills without touching the URL Bar plugin. The Host lays Chrome out on four edges (`top`, `bottom`, `left`, `right`) plus `hidden`; each chrome plugin's `edge` and `order` live in `cordis.yml`, and several edges can be active at once. The Host measures occupied edge thicknesses and places the `WebContentsView` at `x: left, y: top, width: winW - left - right, height: winH - top - bottom`. Default layout is Chromium Refresh 2023 (`tabs` + `toolbar` on `top`). Each chrome bar supports `visible`, `hidden`, and `auto-hide` (tucked bars contribute 0 thickness; a reveal command such as `Ctrl+L` is wired in M1.3 / M2.1). An optional `~/.config/cordicepts/chrome.css` is watched and live hot-reloaded. Theme Tokens from `docs/DESIGN_TOKENS.md` are applied by the Theme Core Plugin (Omarchy live theme when present, otherwise Chromium Refresh 2023 auto light/dark).
+- **Files:** `src/host/slots.ts`, `src/host/layout.ts` (or layout math in `src/host/window.ts` / `src/host/slots.ts`), `src/host/theme.ts`, `src/plugins/theme/`, Slot CSS variable plumbing in `src/renderer/`, a `chrome.css` watcher, and tests under `tests/host/` and `tests/plugins/`.
+- **Out of Scope:** Tab Strip visuals (including vertical-tab adaptation, M1.2), URL bar, Overlay Slots, and menus.
+- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover Slot register/teardown, token application, Omarchy vs. Chromium fallback selection, multi-edge Page View rectangle math, `hidden` / `auto-hide` contributing 0 thickness, and `chrome.css` hot-reload.
+- **Visual Polish Gate:** Launch `pnpm dev` on Omarchy, verify tokens, Slot chrome, and Page View bounds against `docs/DESIGN_TOKENS.md`, and fix any jank or gaps before sign-off.
+- **Manual Omarchy smoke test:** A throwaway Slot render uses the live Omarchy theme when available, and the Chromium light/dark fallback when not. Move a fixture Slot to `left` or `bottom` (and use two edges at once): the page resizes into the remaining rectangle with no gaps. Toggle `hidden` and `auto-hide` (thickness goes to 0). Edit `~/.config/cordicepts/chrome.css` and see it apply live. Reloading the Theme Plugin does not drop the open page. Tokens match `docs/DESIGN_TOKENS.md`.
 
 ### M1.2 — Tab Strip Core Plugin
 
-- [ ] **M1.2** Tab Strip Core Plugin: rounded active tab, favicons, loading spinner, badge hook (`ctx.tabs.setBadge` / `clearBadge`), `+` button, middle-click to close, smooth open/close/hover + drag-to-reorder animations, configurable `overflow: shrink | scroll` (default `shrink`).
+- [ ] **M1.2** Tab Strip Core Plugin: rounded active tab, favicons, loading spinner, badge hook (`ctx.tabs.setBadge` / `clearBadge`), `+` button, middle-click to close, smooth open/close/hover + drag-to-reorder animations, configurable `overflow: shrink | scroll` (default `shrink`), and adaptive layout (horizontal Chromium tabs on `top` / `bottom`, vertical tab list on `left` / `right`).
 
-- **Goal:** A frameless Chromium-style tab strip (no window buttons) that is a stateless view over Host-owned tabs. Visuals and motion must match `docs/DESIGN_TOKENS.md`. `+` / new tab opens `cordicepts://newtab` (or `homepage` later in M1.3). Middle-click closes a tab on the strip. Overflow defaults to Chromium `shrink`, with Firefox `scroll` configurable in `cordis.yml`. Expose a lightweight badge hook (`ctx.tabs.setBadge` / `clearBadge`, about 15 lines) and use it for the built-in audio/mute icon (click to mute). Other plugins must be able to attach a small icon without editing the Tab Strip.
+- **Goal:** A frameless Chromium-style tab strip (no window buttons) that is a stateless view over Host-owned tabs. Visuals and motion must match `docs/DESIGN_TOKENS.md`. Default `edge` is `top`. On `top` or `bottom` it renders horizontal Chromium Refresh 2023 tabs (34px height); on `left` or `right` it adapts into a clean vertical tab list (do not invent a width — measure the Slot and dial it in during the Visual Polish Gate). `+` / new tab opens `cordicepts://newtab` (or `homepage` later in M1.3). Middle-click closes a tab on the strip. Overflow defaults to Chromium `shrink`, with Firefox `scroll` configurable in `cordis.yml`. Expose a lightweight badge hook (`ctx.tabs.setBadge` / `clearBadge`, about 15 lines) and use it for the built-in audio/mute icon (click to mute). Other plugins must be able to attach a small icon without editing the Tab Strip.
 - **Files:** `src/plugins/tab-strip/`, related Slot markup in `src/renderer/`, and tests under `tests/plugins/`.
 - **Out of Scope:** Nav Controls, URL bar, Overlay Slots, the 3-dot menu, multi-window, and post-v1 badge users (sleeping tabs, containers, ad-block).
-- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover tab create/close/reorder against the Page Service, middle-click close, overflow mode, badge set/clear (including audio/mute), and hot-reload that does not destroy Host tab state.
-- **Visual Polish Gate:** Launch `pnpm dev` on Omarchy, verify the tab strip against `docs/DESIGN_TOKENS.md`, and fix any jank before sign-off.
-- **Manual Omarchy smoke test:** Open, close (including middle-click), hover, and drag-reorder tabs. Favicon, spinner, and audio/mute badge appear correctly; the mute badge is clickable. Animations feel like Chromium (~160ms). Toggle overflow `shrink` vs `scroll`. Reloading the Tab Strip Plugin does not close or reload pages.
+- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover tab create/close/reorder against the Page Service, middle-click close, overflow mode, badge set/clear (including audio/mute), horizontal vs. vertical rendering from `edge`, and hot-reload that does not destroy Host tab state.
+- **Visual Polish Gate:** Launch `pnpm dev` on Omarchy, verify the tab strip (horizontal and vertical) against `docs/DESIGN_TOKENS.md`, and fix any jank before sign-off.
+- **Manual Omarchy smoke test:** Open, close (including middle-click), hover, and drag-reorder tabs. Favicon, spinner, and audio/mute badge appear correctly; the mute badge is clickable. Animations feel like Chromium (~160ms). Toggle overflow `shrink` vs `scroll`. Set `tabs.edge: left` (or `right`) in `cordis.yml`: the strip becomes a vertical list and the page resizes; set it back to `top` or `bottom` for horizontal tabs. Reloading the Tab Strip Plugin does not close or reload pages.
 
 ### M1.3 — Nav Controls, Pill URL Bar, and New Tab Plugin
 
 - [ ] **M1.3** Nav Controls (Back/Forward/Reload) + Pill URL Bar Core Plugin (`ctx.omnibox` suggestions only, no built-in history/bookmarks/search) + `newtab` Core Plugin + startup `homepage` vs. blank new tab + middle-click opens links in background tabs.
 
-- **Goal:** Back, Forward, and Reload work. The pill URL bar matches `docs/DESIGN_TOKENS.md` (32px, full pill radius, focus ring) and exposes only a `ctx.omnibox` suggestions hook — zero built-in history, bookmarks, or search (those plugins arrive later; an optional search plugin is not shipped in v1). The toolbar includes the compact `toolbar-widgets` Slot next to the pill URL bar. The `newtab` Core Plugin claims `cordicepts://newtab`. Startup loads `homepage` if set, otherwise that page. `+` / `Ctrl+T` (wired in M2.1) still opens a blank themed new tab and will auto-focus the URL bar. Middle-clicking a link opens it in a background tab.
+- **Goal:** Back, Forward, and Reload work. The pill URL bar matches `docs/DESIGN_TOKENS.md` (32px, full pill radius, focus ring) and exposes only a `ctx.omnibox` suggestions hook — zero built-in history, bookmarks, or search (those plugins arrive later; an optional search plugin is not shipped in v1). The toolbar includes the compact `toolbar-widgets` Slot next to the pill URL bar. The toolbar (and URL bar) honor the Host visibility modes from M1.1; in `auto-hide`, `Ctrl+L` (wired in M2.1) reveals the URL bar temporarily, then tucks it away after navigation. The `newtab` Core Plugin claims `cordicepts://newtab`. Startup loads `homepage` if set, otherwise that page. `+` / `Ctrl+T` (wired in M2.1) still opens a blank themed new tab and will auto-focus the URL bar. Middle-clicking a link opens it in a background tab.
 - **Files:** `src/plugins/nav-controls/`, `src/plugins/url-bar/`, `src/plugins/newtab/`, `src/host/omnibox.ts`, related Slot / page markup in `src/renderer/`, and tests under `tests/host/` and `tests/plugins/`.
 - **Out of Scope:** Overlay Slots, the 3-dot menu, keybindings, find-in-page, and shipping history, bookmarks, or search plugins.
 - **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover navigation state, URL commit (plain URL vs. rejected bare search with no engine), an omnibox provider fixture, `homepage` vs. `cordicepts://newtab`, and middle-click background tabs.
 - **Visual Polish Gate:** Launch `pnpm dev` on Omarchy, verify the toolbar and pill URL bar against `docs/DESIGN_TOKENS.md`, and fix any jank before sign-off.
-- **Manual Omarchy smoke test:** Type a URL and go; Back/Forward/Reload work. Focus ring is visible. With no search plugin, a non-URL query does not silently search Google (or anything else). New Tab is the themed `newtab` plugin page. With `homepage` set, startup loads it; new tabs stay blank/themed. Middle-click a link: it opens in the background.
+- **Manual Omarchy smoke test:** Type a URL and go; Back/Forward/Reload work. Focus ring is visible. With no search plugin, a non-URL query does not silently search Google (or anything else). New Tab is the themed `newtab` plugin page. With `homepage` set, startup loads it; new tabs stay blank/themed. Middle-click a link: it opens in the background. Set the toolbar to `auto-hide`: the page goes frameless, and (once M2.1 lands) `Ctrl+L` reveals the URL bar, then tucks it away after navigation.
 
 ### M1.4 — Overlay Slots, Hover URL Pill, 3-dot Menu registry, and multi-window
 
@@ -120,11 +120,11 @@ Personal / Optional Plugins and packaging come **after** `v1.0.0`.
 
 - [ ] **M2.1** Host Command Service + shortcut-free Keybinding Engine (`ctx.keys`, multi-key sequences, `not-typing` guard) + Chromium Keybindings Core Plugin (all default shortcuts + `overrides` map, swappable for Vim) + everyday tab muscle memory.
 
-- **Goal:** Named commands (`new-tab`, `close-tab`, `focus-url`, next/prev tab, reload, quit, `reopen-closed-tab`, etc.) live in the Command Service. The Host Keybinding Engine (`ctx.keys`) defines **zero** hardcoded shortcuts; it only matches keys, including native multi-key sequences (`g g`, `g t`) and a `not-typing` / site-passthrough guard for a future Vim Plugin. Electron `before-input-event` makes browser shortcuts win over pages. The `keybindings-chromium` Core Plugin registers all default Chromium shortcuts and an `overrides` map (for example `Ctrl+Q: null`). Later Plugins override earlier keybindings in `cordis.yml` order. Everyday muscle memory: `Ctrl+T` / `+` auto-focuses the URL bar, and `Ctrl+Shift+T` reopens closed tabs (Page Service keeps a closed-tab stack).
+- **Goal:** Named commands (`new-tab`, `close-tab`, `focus-url`, next/prev tab, reload, quit, `reopen-closed-tab`, etc.) live in the Command Service. The Host Keybinding Engine (`ctx.keys`) defines **zero** hardcoded shortcuts; it only matches keys, including native multi-key sequences (`g g`, `g t`) and a `not-typing` / site-passthrough guard for a future Vim Plugin. Electron `before-input-event` makes browser shortcuts win over pages. The `keybindings-chromium` Core Plugin registers all default Chromium shortcuts and an `overrides` map (for example `Ctrl+Q: null`). Later Plugins override earlier keybindings in `cordis.yml` order. Everyday muscle memory: `Ctrl+T` / `+` auto-focuses the URL bar, `Ctrl+L` focuses the URL bar (and reveals it when the toolbar is `auto-hide`, then tucks it away after navigation), and `Ctrl+Shift+T` reopens closed tabs (Page Service keeps a closed-tab stack).
 - **Files:** `src/host/commands.ts`, `src/host/keys.ts`, `src/plugins/keybindings-chromium/`, closed-tab stack on the Page Service as needed, and tests under `tests/host/` and `tests/plugins/`.
 - **Out of Scope:** A Vim/Vimium Plugin itself, PageScript, `ctx.net`, and `Ctrl+Shift+B` (registered by the Bookmarks plugin in M3.6).
 - **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover command dispatch, engine-level sequence matching, shortcut precedence, the `not-typing` guard, later-plugin and `overrides` map keybinding overrides, URL-bar auto-focus on new tab, and reopen-closed-tab.
-- **Manual Omarchy smoke test:** `Ctrl+T` opens a tab and focuses the URL bar, `Ctrl+W`, `Ctrl+L`, `Ctrl+Tab`, `Ctrl+R`, and `Ctrl+Shift+T` work even when a page is focused. Typing in a text field is not stolen. `Ctrl+Q` can be nulled via `overrides`. The same shortcuts work on `cordicepts://newtab`.
+- **Manual Omarchy smoke test:** `Ctrl+T` opens a tab and focuses the URL bar, `Ctrl+W`, `Ctrl+L`, `Ctrl+Tab`, `Ctrl+R`, and `Ctrl+Shift+T` work even when a page is focused. With the toolbar set to `auto-hide`, `Ctrl+L` reveals the URL bar, then it tucks away after navigation. Typing in a text field is not stolen. `Ctrl+Q` can be nulled via `overrides`. The same shortcuts work on `cordicepts://newtab`.
 
 ### M2.2 — PageScript Service (uniform on web and `cordicepts://`)
 
@@ -148,25 +148,25 @@ Personal / Optional Plugins and packaging come **after** `v1.0.0`.
 
 ### M2.4 — Widevine gate, popups, fullscreen, certs, and Error page Plugin
 
-- [ ] **M2.4** Widevine DRM Gate Plugin (**OFF by default**) + `target="_blank"` / OAuth popups (fail-closed if no handler) + HTML5 fullscreen video (hide all top chrome slots) + `error` Core Plugin with explicit "Proceed anyway" for self-signed certs.
+- [ ] **M2.4** Widevine DRM Gate Plugin (**OFF by default**) + `target="_blank"` / OAuth popups (fail-closed if no handler) + HTML5 fullscreen video (hide all chrome slots on every edge) + `error` Core Plugin with explicit "Proceed anyway" for self-signed certs.
 
-- **Goal:** Castlabs ECS `components.whenReady()` is called only when the Widevine Plugin is enabled in `cordis.yml`. While OFF, there is zero Google CDM phone-home. While ON, DRM playback works on Omarchy. `target="_blank"` and OAuth popups work; if no plugin handles a popup/permission-style hook, fail closed with a rate-limited notify (full notify UI is M2.5). HTML5 fullscreen hides all top chrome slots. The `error` Core Plugin claims `cordicepts://error` (offline / DNS / TLS) and provides a Chromium-style "Proceed anyway" path for self-signed certs.
+- **Goal:** Castlabs ECS `components.whenReady()` is called only when the Widevine Plugin is enabled in `cordis.yml`. While OFF, there is zero Google CDM phone-home. While ON, DRM playback works on Omarchy. `target="_blank"` and OAuth popups work; if no plugin handles a popup/permission-style hook, fail closed with a rate-limited notify (full notify UI is M2.5). HTML5 fullscreen hides all chrome slots on every edge. The `error` Core Plugin claims `cordicepts://error` (offline / DNS / TLS) and provides a Chromium-style "Proceed anyway" path for self-signed certs.
 - **Files:** `src/plugins/widevine/`, `src/plugins/error/`, `src/host/popups.ts`, `src/host/fullscreen.ts`, `src/host/certs.ts`, error UI under `src/renderer/`, and tests under `tests/host/` and `tests/plugins/`.
 - **Out of Scope:** External-protocol / `xdg-open` handling (M2.6), the Notifications plugin (M2.5), and everyday polish Plugins (context menu, find, downloads, permissions, session restore, private windows, Settings, CLI).
 - **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover Widevine staying OFF by default, `whenReady()` not called when OFF, popup/fullscreen (chrome hidden) / cert plumbing, and the error plugin claiming `cordicepts://error`.
 - **Visual Polish Gate:** Launch `pnpm dev` on Omarchy, verify the error page and fullscreen chrome-hide against `docs/DESIGN_TOKENS.md`, and fix any jank before sign-off.
-- **Manual Omarchy smoke test:** Fresh profile: Widevine is OFF and no Google CDM traffic appears. Enable it in `cordis.yml`, reload, and confirm DRM playback. Test an OAuth popup, HTML5 fullscreen (all top chrome hidden), and a homelab self-signed cert "Proceed anyway" on `cordicepts://error`.
+- **Manual Omarchy smoke test:** Fresh profile: Widevine is OFF and no Google CDM traffic appears. Enable it in `cordis.yml`, reload, and confirm DRM playback. Test an OAuth popup, HTML5 fullscreen (chrome hidden on all four edges), and a homelab self-signed cert "Proceed anyway" on `cordicepts://error`.
 
 ### M2.5 — Event bus, Notify Hook, and Notifications (Toast) Core Plugin
 
 - [ ] **M2.5** Standard Host event bus (`ctx.events`) + thin `ctx.notify` hook + swappable `notifications` (Toast) Core Plugin + rate-limited fail-closed errors with fix suggestions.
 
-- **Goal:** `ctx.events` emits standard lifecycle events (`tab:*`, `window:*` including `window:focus` and `window:blur`, `config:*`, `plugin:error`, and `system:idle`) only — not a general-purpose second bus. A thin Host idle-time helper wraps Electron's `powerMonitor.getSystemIdleTime()` so timers and personal trackers know when the user switches away or steps away from the keyboard. `ctx.notify` is a thin hook. The `notifications` Core Plugin renders tightly-sized toast Overlay Slots. If no Notification Plugin is loaded, messages fall back to `cordicepts.log`. Fail-closed hook errors (no downloads / permissions / popups / external-links plugin, and the same pattern elsewhere) emit a rate-limited toast (or log) with an actionable fix suggestion, such as which plugin to enable in `cordis.yml`.
+- **Goal:** `ctx.events` emits standard lifecycle events (`tab:*`, `window:*` including `window:focus` and `window:blur`, `config:*`, `plugin:error`, and `system:idle`) only — not a general-purpose second bus. A thin Host idle-time helper wraps Electron's `powerMonitor.getSystemIdleTime()` so timers and personal trackers know when the user switches away or steps away from the keyboard. `ctx.notify` is a thin hook. The `notifications` Core Plugin renders tightly-sized toast Overlay Slots. If no Notification Plugin is loaded, messages fall back to `cordicepts.log`. Fail-closed hook errors (no downloads / permissions / popups / external-links plugin, and the same pattern elsewhere) emit a rate-limited toast (or log) with an actionable fix suggestion, such as which plugin to enable in `cordis.yml`. When a plugin pauses because a required `inject` peer is missing (M0.3), emit an actionable toast that names the missing plugin.
 - **Files:** `src/host/events.ts`, `src/host/notify.ts`, `src/plugins/notifications/`, toast Overlay markup in `src/renderer/`, and tests under `tests/host/` and `tests/plugins/`.
 - **Out of Scope:** External-links, downloads, and Settings UI.
-- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover event emission (`window:focus`, `window:blur`, `system:idle`, and the idle-time helper), notify dispatch, log fallback when the plugin is disabled, and rate-limiting of repeated fail-closed errors.
+- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover event emission (`window:focus`, `window:blur`, `system:idle`, and the idle-time helper), notify dispatch, log fallback when the plugin is disabled, rate-limiting of repeated fail-closed errors, and an actionable toast that names a missing required `inject` peer.
 - **Visual Polish Gate:** Launch `pnpm dev` on Omarchy, verify toasts against `docs/DESIGN_TOKENS.md`, and fix any jank before sign-off.
-- **Manual Omarchy smoke test:** Trigger a test notify and a repeated fail-closed error: a compact toast appears, repeats are rate-limited, and the message names a fix. Disable the Notifications plugin: the same message lands in `cordicepts.log` only, with no crash.
+- **Manual Omarchy smoke test:** Trigger a test notify and a repeated fail-closed error: a compact toast appears, repeats are rate-limited, and the message names a fix. Disable a required peer of a fixture plugin: a toast names the missing plugin and the dependent plugin stays paused. Disable the Notifications plugin: the same message lands in `cordicepts.log` only, with no crash.
 
 ### M2.6 — Protocol Hook and External Links Core Plugin
 
@@ -259,7 +259,7 @@ Personal / Optional Plugins and packaging come **after** `v1.0.0`.
 
 ## M4 — AI-Hackability & Settings Experience
 
-**Gate:** Visual Settings edits `cordis.yml` live, an opt-in CLI inspects/reloads the running browser, community plugins can be installed from a git URL, and an AI can one-shot a new local `.ts` Plugin.
+**Gate:** Visual Settings edits `cordis.yml` live, an opt-in CLI inspects/reloads the running browser and lists live hooks, community plugins can be installed from a git URL, `cordicepts plugin new` scaffolds a starter, and an AI can one-shot a new local `.ts` Plugin from `docs/PLUGIN_API.md` and `cordicepts.d.ts`.
 
 ### M4.1 — Visual Settings Core Plugin
 
@@ -267,39 +267,39 @@ Personal / Optional Plugins and packaging come **after** `v1.0.0`.
 
 - **Goal:** `cordicepts://settings` is a normal Page View claimed by the Settings plugin. Fields are generated from each Plugin's Schema and grouped by Plugin Category (`Appearance`, `Navigation`, `Privacy`, `System`, plus `User Plugins`). Complex plugins may supply a custom HTML settings panel. Each plugin is reachable at `cordicepts://settings/<plugin>`; toolbar and popover plugins may add a gear icon that jumps there. Saving writes `~/.config/cordicepts/cordis.yml` with comment- and format-preserving YAML edits (including `enabled: false` without wiping a plugin's block, and without stripping the Host `handlers:` map of remembered Handler Picker choices) and triggers validated hot-reload (last-known-good stays running on error). PageScript and keybindings work here — no dead zone.
 - **Files:** `src/plugins/settings/`, `src/renderer/settings.html` (and CSS/TS), Host schema-aggregation and comment-preserving YAML writes as needed, and tests under `tests/plugins/` and `tests/host/`.
-- **Out of Scope:** The Unix-socket CLI, `cordicepts plugin install`, and `PLUGIN_AUTHORING.md`.
+- **Out of Scope:** The Unix-socket CLI, `cordicepts plugin install`, `cordicepts plugin new`, and `docs/PLUGIN_API.md`.
 - **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover schema-driven field generation, category grouping, deep-links, comment preservation on write, `enabled: false`, a successful write + reload, and a syntax/schema error that rolls back with a banner.
 - **Manual Omarchy smoke test:** Open Settings, change a value (e.g. overflow or homepage), and see it apply without dropping tabs or stripping comments in `cordis.yml`. Jump to `cordicepts://settings/privacy`. Toggle a plugin off and back on without losing its config. Break the file: last-known-good stays, a banner explains why. `Ctrl+F` and `Ctrl+L` still work on the Settings page.
 
 ### M4.2 — Unix-socket CLI Control Plugin
 
-- [ ] **M4.2** Opt-in local Unix-socket CLI Control Plugin (`cordicepts status`, `cordicepts reload`, zero open TCP ports).
+- [ ] **M4.2** Opt-in local Unix-socket CLI Control Plugin (`cordicepts status`, `cordicepts reload`, `cordicepts hooks`, zero open TCP ports).
 
-- **Goal:** When enabled in `cordis.yml`, a local Unix-socket CLI can print status and trigger a config/plugin reload. No TCP port is opened. Disabled by default. This is the running-browser control channel; it is not the plugin-install command (M4.4).
+- **Goal:** When enabled in `cordis.yml`, a local Unix-socket CLI can print status, trigger a config/plugin reload, and run `cordicepts hooks` (prints all live Host hooks and running plugin services). No TCP port is opened. Disabled by default. This is the running-browser control channel; it is not the plugin-install or plugin-new command (M4.4).
 - **Files:** `src/plugins/cli-control/`, CLI entry wiring, and tests under `tests/plugins/`.
-- **Out of Scope:** Any remote/network control, `cordicepts plugin install`, an AI Composer, and the SDK write-up (M4.3).
-- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover default-off, socket path, `status` and `reload`, and the guarantee that no TCP listener is started.
-- **Manual Omarchy smoke test:** With the Plugin off, there is no socket. With it on, `cordicepts status` and `cordicepts reload` work, and `ss`/`lsof` show no TCP listen port.
+- **Out of Scope:** Any remote/network control, `cordicepts plugin install`, `cordicepts plugin new`, an AI Composer, and the SDK write-up (M4.3).
+- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover default-off, socket path, `status`, `reload`, `hooks` (Host hooks + running plugin services), and the guarantee that no TCP listener is started.
+- **Manual Omarchy smoke test:** With the Plugin off, there is no socket. With it on, `cordicepts status`, `cordicepts reload`, and `cordicepts hooks` work (`hooks` lists live Host hooks and running plugin services), and `ss`/`lsof` show no TCP listen port.
 
-### M4.3 — Plugin SDK, authoring guide, and examples
+### M4.3 — Plugin SDK, `PLUGIN_API.md`, typings, and examples
 
-- [ ] **M4.3** Finalize the tiny typed Plugin SDK (`src/sdk/index.ts` / `types/host.d.ts`), concise `PLUGIN_AUTHORING.md`, and 2–3 minimal example Plugins.
+- [ ] **M4.3** Finalize the tiny typed Plugin SDK (`src/sdk/index.ts` / `types/host.d.ts`), auto-maintained `~/.config/cordicepts/plugins/cordicepts.d.ts`, concise `docs/PLUGIN_API.md`, and 2–3 minimal example Plugins.
 
-- **Goal:** An AI or human can write a local `.ts` Plugin from `PLUGIN_AUTHORING.md` and `types/host.d.ts` alone, drop it in `~/.config/cordicepts/plugins/` as a single file or a folder (with optional `package.json`), list it in `cordis.yml`, and debug it from structured `cordicepts.log` lines without reading the whole Host.
-- **Files:** `src/sdk/index.ts`, `types/host.d.ts`, `PLUGIN_AUTHORING.md`, `examples/` (2–3 tiny Plugins), and tests that typecheck the examples.
-- **Out of Scope:** A plugin store, sandboxing, packaging, and the git-install CLI (M4.4).
-- **Automated check:** `pnpm test && pnpm typecheck`. Examples must typecheck against `types/host.d.ts`.
-- **Manual Omarchy smoke test:** Follow `PLUGIN_AUTHORING.md` to load one example Plugin from a local path, see it work, break it, and get a clear log/banner without losing open tabs.
+- **Goal:** An AI or human can write a local `.ts` Plugin from `docs/PLUGIN_API.md` and `cordicepts.d.ts` / `types/host.d.ts` alone, drop it in `~/.config/cordicepts/plugins/` as a single file or a folder (with optional `package.json`), list it in `cordis.yml`, and debug it from structured `cordicepts.log` lines without reading the whole Host. The Host automatically keeps `~/.config/cordicepts/plugins/cordicepts.d.ts` up to date with every `ctx.*` hook, event name, and return type so editors and AI coders get exact autocomplete. `docs/PLUGIN_API.md` stays a short hook cheat-sheet (already started on `dev`) and is finalized here against the real typings, including the starter example.
+- **Files:** `src/sdk/index.ts`, `types/host.d.ts`, Host logic that writes `~/.config/cordicepts/plugins/cordicepts.d.ts`, `docs/PLUGIN_API.md`, `examples/` (2–3 tiny Plugins), and tests that typecheck the examples.
+- **Out of Scope:** A plugin store, sandboxing, packaging, and the git-install / plugin-new CLI (M4.4).
+- **Automated check:** `pnpm test && pnpm typecheck`. Examples must typecheck against `types/host.d.ts`. A test must cover generating / updating `cordicepts.d.ts`.
+- **Manual Omarchy smoke test:** Confirm `~/.config/cordicepts/plugins/cordicepts.d.ts` is written and stays in sync after a Host change. Follow `docs/PLUGIN_API.md` to load one example Plugin from a local path, see it work, break it, and get a clear log/banner without losing open tabs.
 
-### M4.4 — `cordicepts plugin install <git-url>`
+### M4.4 — `cordicepts plugin install` and `cordicepts plugin new`
 
-- [ ] **M4.4** Host CLI command `cordicepts plugin install <git-url>` (clone into `~/.config/cordicepts/plugins/<name>`, install `package.json` dependencies when present) and a short authoring-guide note.
+- [ ] **M4.4** Host CLI commands `cordicepts plugin install <git-url>` (clone into `~/.config/cordicepts/plugins/<name>`, install `package.json` dependencies when present) and `cordicepts plugin new <name>` (scaffold a starter plugin wired to `cordicepts.d.ts` and a `schemastery` schema), plus a short `docs/PLUGIN_API.md` note.
 
-- **Goal:** A user-initiated Host CLI command clones a community plugin from an explicit git URL into `~/.config/cordicepts/plugins/<name>` and runs the dependency install if a `package.json` exists. It is not a plugin store and does not auto-download anything (ADR-003). After install, the user enables the plugin in `cordis.yml` (or Settings). Document the command in `PLUGIN_AUTHORING.md`.
-- **Files:** Host CLI wiring under `src/host/cli.ts` (or an adjacent CLI module), tests under `tests/host/`, and a short section in `PLUGIN_AUTHORING.md`.
+- **Goal:** A user-initiated Host CLI command clones a community plugin from an explicit git URL into `~/.config/cordicepts/plugins/<name>` and runs the dependency install if a `package.json` exists. It is not a plugin store and does not auto-download anything (ADR-003). After install, the user enables the plugin in `cordis.yml` (or Settings). `cordicepts plugin new <name>` scaffolds a ready-to-edit starter plugin in that same folder, wired to `cordicepts.d.ts` and a `schemastery` schema, so a human or AI can start a valid plugin in seconds. Document both commands in `docs/PLUGIN_API.md`.
+- **Files:** Host CLI wiring under `src/host/cli.ts` (or an adjacent CLI module), a tiny starter template, tests under `tests/host/`, and a short section in `docs/PLUGIN_API.md`.
 - **Out of Scope:** A registry, auto-updates, signing, and sandboxing.
-- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover clone destination, `package.json` install vs. a simple repo, and refusal to invent a default registry.
-- **Manual Omarchy smoke test:** Install a tiny test repo from a local or public git URL, see it land under `~/.config/cordicepts/plugins/<name>`, enable it in `cordis.yml`, and confirm it loads.
+- **Automated check:** `pnpm test && pnpm typecheck`. Tests must cover clone destination, `package.json` install vs. a simple repo, refusal to invent a default registry, and `plugin new` writing a typecheckable starter next to `cordicepts.d.ts`.
+- **Manual Omarchy smoke test:** Run `cordicepts plugin new hello`, enable it in `cordis.yml`, and confirm it loads. Install a tiny test repo from a local or public git URL, see it land under `~/.config/cordicepts/plugins/<name>`, enable it, and confirm it loads.
 
 ---
 
@@ -311,11 +311,11 @@ Personal / Optional Plugins and packaging come **after** `v1.0.0`.
 
 - [ ] **M5.1** End-to-end verification of all 4 Open Risks + clean community-ready `README.md` quickstart.
 
-- **Goal:** Re-verify the four Open Risks from `SPEC.md` on Omarchy, and replace the stub README with a short community quickstart (install/run, XDG paths, first-run `cordis.yml`, how to add or `plugin install` a local Plugin, privacy/Widevine defaults, fail-closed hooks).
+- **Goal:** Re-verify the four Open Risks from `SPEC.md` on Omarchy, and replace the stub README with a short community quickstart (install/run, XDG paths, first-run `cordis.yml`, how to add, `plugin new`, or `plugin install` a local Plugin, `docs/PLUGIN_API.md`, privacy/Widevine defaults, fail-closed hooks, 4-edge layout).
 - **Files:** `README.md`, plus any minimal doc fix-ups discovered during verification (no new features).
 - **Out of Scope:** New Host services, new Core Plugins, packaging (AppImage/PKGBUILD), and merging to `main`.
 - **Automated check:** `pnpm test && pnpm typecheck` on a clean tree.
-- **Manual Omarchy smoke test:** Confirm all four Open Risks: (1) Castlabs ECS on Wayland, and zero Google CDM phone-home while Widevine is OFF; (2) `WebContentsView` bounds stay aligned across Slot resize, hot-reload, and HTML5 fullscreen chrome-hide; (3) `PageScript` and `ctx.net` listeners tear down cleanly on hot-reload; (4) tightly-sized Overlay Slots focus, dismiss on outside click, and click-through correctly on Wayland. A new reader can follow the README to first run.
+- **Manual Omarchy smoke test:** Confirm all four Open Risks: (1) Castlabs ECS on Wayland, and zero Google CDM phone-home while Widevine is OFF; (2) `WebContentsView` bounds stay aligned across Slot resize, edge moves, auto-hide, hot-reload, and HTML5 fullscreen chrome-hide on all four edges; (3) `PageScript` and `ctx.net` listeners tear down cleanly on hot-reload; (4) tightly-sized Overlay Slots focus, dismiss on outside click, and click-through correctly on Wayland. A new reader can follow the README to first run.
 
 ### M5.2 — Merge `dev` → `main` and tag `v1.0.0`
 

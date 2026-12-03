@@ -28,6 +28,16 @@ Respect `prefers-reduced-motion: reduce` (durations become `0`, spinner does not
 
 Use the `150–200ms` range only for these listed tab transitions; do not add bounce or overshoot.
 
+## 4-Edge Host Layout
+
+Default layout is pure Chromium Refresh 2023: `tabs` then `toolbar` on `top`, using the Tab Strip (`34px`) and Toolbar (`40px`) heights above. The Page View fills the remaining rectangle.
+
+- Any chrome plugin may move to `top`, `bottom`, `left`, `right`, or `hidden`, and several edges may be occupied at once. The Host measures each occupied edge and computes Page View bounds as `x: left, y: top, width: winW - left - right, height: winH - top - bottom`.
+- **Chrome visibility:** `visible` (default), `hidden`, or `auto-hide`. A tucked or hidden bar contributes `0` thickness. `Ctrl+L` reveals an auto-hidden URL bar, then tucks it away after navigation.
+- **Vertical tabs:** When the `tabs` plugin is on `left` or `right`, it becomes a vertical tab list. Horizontal strips on `top` / `bottom` keep the `34px` height above. Do not invent a vertical-tab width — measure the Slot and dial it in during the M1.2 Visual Polish Gate.
+- **Optional `chrome.css`:** Users may add `~/.config/cordicepts/chrome.css` for tweaks. It can restyle Chrome; it must not replace these geometry or motion tokens as the default baseline.
+- **Fullscreen:** HTML5 fullscreen hides chrome on all four edges.
+
 ## Shared CSS Theme Tokens
 
 Every UI Plugin must use these variables — never hard-code palette colors.
