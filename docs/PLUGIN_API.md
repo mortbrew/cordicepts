@@ -6,9 +6,9 @@ For exact TypeScript autocomplete, use the Host-maintained `~/.config/cordicepts
 
 ## Anatomy of a Plugin
 
-A Plugin is a Cordis TypeScript module. It exports a `category`, a typed `schemastery` **Plugin Schema**, and an `apply(ctx, config)` function. Everything it registers is torn down automatically via `ctx.effect()` on disable or hot-reload.
+A Plugin is a Cordis TypeScript module. It exports **Plugin Metadata** (`name`, a 1-line `description`, `category`, and `tags`), a typed `schemastery` **Plugin Schema**, and an `apply(ctx, config)` function. Everything it registers is torn down automatically via `ctx.effect()` on disable or hot-reload.
 
-Local names in `cordis.yml` resolve to `~/.config/cordicepts/plugins/<name>.ts` (single-file, zero-dependency) or `~/.config/cordicepts/plugins/<name>/index.ts` (a folder plugin may carry its own `package.json` and `node_modules`). Every plugin supports `enabled: false` (pause without wiping config) as well as deleting its block. Settings live under that plugin's key in `~/.config/cordicepts/cordis.yml` and at `cordicepts://settings/<plugin>`.
+Local names in `cordis.yml` resolve to `~/.config/cordicepts/plugins/<name>.ts` (single-file, zero-dependency) or `~/.config/cordicepts/plugins/<name>/index.ts` (a folder plugin may carry its own `package.json` and `node_modules`). Every plugin supports `enabled: false` (pause without wiping config) as well as deleting its block. Settings live under that plugin's key in `~/.config/cordicepts/cordis.yml` and at `cordicepts://settings/<plugin>`. The replaceable `settings` Core Plugin also provides the searchable Plugin Manager at `cordicepts://settings` (search, filters, `Core` vs `Local` badge, status, on/off toggle, and a ⚙ jump to the plugin's page), so even the manager itself is removable.
 
 Scaffold a starter with `cordicepts plugin new <name>`.
 
@@ -18,7 +18,7 @@ The Host installs these services and nothing more. If a hook has no handler, it 
 
 ### `ctx.tabs`
 
-A lightweight badge hook exposed by the replaceable `tabs` Core Plugin (not hardcoded in the Host): `setBadge` / `clearBadge` attach a small icon and click handler to a tab. If you need this, declare a required `inject` on `tabs`.
+Host tab primitives live here because the Host owns live Page Views: `moveToWindow(tabId, targetWindowId)` reattaches a live `WebContentsView` to another open window without reloading it, and `tab.setMeta` / `window.setMeta` store generic plugin metadata (used later by `workspaces`). The replaceable `tabs` Core Plugin adds a lightweight badge hook: `setBadge` / `clearBadge` attach a small icon and click handler to a tab. If you need badges, declare a required `inject` on `tabs`.
 
 ### `ctx.slots`
 
@@ -34,7 +34,7 @@ External URL schemes (`magnet:`, `mailto:`, other `xdg-open` targets). The repla
 
 ### `ctx.omnibox`
 
-URL bar suggestions only. The URL bar has zero built-in history, bookmarks, or search; those plugins (and an optional search plugin) register providers here.
+URL bar suggestions only. The URL bar has zero built-in history, bookmarks, or search; those plugins (and an optional search plugin) register providers here. URL commit always treats `localhost`, IP addresses, `host:port` (for example `serenity:8080`), and `.local` / `.lan` / `.ts.net` / `.home` as direct URLs, never as search queries.
 
 ### `ctx.menus`
 
@@ -42,7 +42,7 @@ Right-click Context Menu and 3-dot App Menu items. Plugins register and unregist
 
 ### `ctx.pages`
 
-Live tabs and `WebContentsView` lifecycle (the source of truth for open pages), plus the pluggable `cordicepts://<name>` Internal Page Registry. Claim an address with `ctx.pages.register(name, { html, css, ts })`. Unclaimed addresses show a small Host fallback note with a fix suggestion.
+Live tabs and `WebContentsView` lifecycle (the source of truth for open pages), plus the pluggable `cordicepts://<name>` Internal Page Registry. Claim an address with `ctx.pages.register(name, { html, css, ts })`. Unclaimed addresses show a small Host fallback note with a fix suggestion. A crashed Page View is replaced with `cordicepts://error` and a one-click Reload Tab button; the browser stays up. `moveToWindow` and tab/window metadata are documented under `ctx.tabs`.
 
 ### `ctx.keys`
 
@@ -63,6 +63,10 @@ Host-owned single `webRequest` listener per hook. Plugins are dispatched in `cor
 ### `ctx.permissions`
 
 Site permission prompts (mic, camera, notifications, clipboard, and the same pattern). Dispatch uses the Handler Picker. If no plugin handles a prompt, the Host denies it (fail-closed).
+
+### `ctx.externalOpen`
+
+Receives a URL from a second-instance launch or an external app click. A single-instance lock per profile/config (`app.requestSingleInstanceLock()`) routes those URLs to the running instance instead of spawning a conflicting process. Routing is configurable in `cordis.yml`: `last-focused` (default), `new-window`, a specific named workspace once `workspaces` is enabled, or `ask` (reuses the Handler Picker so the user chooses a window or workspace).
 
 ### Other Host services
 
@@ -96,6 +100,8 @@ Claiming hooks (`ctx.downloads`, `ctx.protocols`, `ctx.permissions`, and the sam
 3. **1 match** — run immediately, no popup.
 4. **2+ matches** — the Host opens a compact **Handler Picker** Overlay Slot so the user chooses. An optional **"Remember this choice"** checkbox is saved under a `handlers:` map in `cordis.yml` (comment-preserving writes) and can be edited or cleared anytime.
 
+The same picker UI is reused when `ctx.externalOpen` routing is `ask`, so the user chooses which window (or workspace) should open the URL.
+
 ## Peer plugins (`inject`)
 
 Core Plugins may expose their own Cordis services so others can extend them. Declare `inject` for each peer, marking it **required** or **optional** (for example a Pomodoro plugin requires `tabs` and may optionally use `notify`). If a required peer is disabled or missing, your plugin pauses cleanly — it does not crash the Host or other plugins — and the Host emits an actionable `ctx.notify` toast that names the missing plugin. The exact `inject` syntax is in `cordicepts.d.ts`.
@@ -112,7 +118,9 @@ Chrome mounts on `top`, `bottom`, `left`, `right`, or `hidden`. Multiple edges c
 import { Schema } from 'schemastery'
 
 export const name = 'pomodoro'
+export const description = 'Focus timer with a toolbar pill.'
 export const category = 'User Plugins'
+export const tags = ['focus', 'timer']
 // Declare inject: required `tabs`, optional `notify`. Exact syntax is in cordicepts.d.ts.
 
 export const Config = Schema.object({
