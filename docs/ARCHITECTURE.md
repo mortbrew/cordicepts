@@ -24,14 +24,14 @@ Cordicepts runs **one** upstream Cordis runtime in the Electron **main** process
 | Service | ctx | Owns |
 | --- | --- | --- |
 | Page Service | `ctx.pages` | Live tabs and `WebContentsView` lifecycle + bounds (the source of truth for open pages), plus the pluggable `cordicepts://<name>` Internal Page Registry. A Plugin claims an address with `ctx.pages.register(name, { html, css, ts })`. Unclaimed addresses show a small Host fallback note with a fix suggestion. |
-| Slot Bridge | `ctx.slots` | `ctx.slots.register(name, { html, css, ts, onMessage })` mounts plain UI into a named Slot and tears it down via `ctx.effect()`. |
+| Slot Bridge | `ctx.slots` | `ctx.slots.register(name, { html, css, ts, onMessage })` mounts plain UI into a named Slot and tears it down via `ctx.effect()`. Named slots include a compact `toolbar-widgets` Slot next to the URL bar, where plugins (Pomodoro, VPN status, live download speed) can mount small live badges/pills without touching the URL Bar plugin. |
 | Overlay Slots | `ctx.overlays` | Tightly-sized floating Chrome (bounding box only, hidden when closed, click-outside dismiss). |
 | Theme Tokens | `ctx.theme` | CSS variables from `docs/DESIGN_TOKENS.md`, populated by the Theme Core Plugin. |
 | Command Service | `ctx.commands` | Named actions (`new-tab`, `reload`, …) that keybinding and UI Plugins trigger or remap. |
 | Keybinding Engine | `ctx.keys` | Shortcut-free matching, including native multi-key sequences (`g g`, `g t`) and a `not-typing` guard. The Host defines zero shortcuts; `keybindings-chromium` (or a Vim plugin) registers all bindings and an `overrides` map (`Ctrl+Q: null`). |
 | PageScript Service | `ctx.pageScript` | Scoped JS + scoped per-site CSS with URL pattern matching, uniform on web and `cordicepts://`, plus a scoped two-way `send` / `onMessage` channel between a main-process Plugin and its injected PageScript, torn down via `ctx.effect()`. |
 | Network Hook | `ctx.net` | Host-owned single `webRequest` listener per hook; Plugins are dispatched in `cordis.yml` order (first cancel/redirect wins; header edits chain). |
-| Host Event Bus | `ctx.events` | Standard lifecycle events only: `tab:*`, `window:*`, `config:*`, `plugin:error`. Do not turn this into a general-purpose second bus; plugin-to-plugin feature hooks still use `ctx.inject`. |
+| Host Event Bus | `ctx.events` | Standard lifecycle events only: `tab:*`, `window:*` (including `window:focus` and `window:blur`), `config:*`, `plugin:error`, and `system:idle`. A thin Host idle-time helper wraps Electron's `powerMonitor.getSystemIdleTime()`. Do not turn this into a general-purpose second bus; plugin-to-plugin feature hooks still use `ctx.inject`. |
 | Notify Hook | `ctx.notify` | Thin toast/error hook. The `notifications` Core Plugin renders toasts. If no Notification Plugin is loaded, messages fall back to `cordicepts.log`. Fail-closed hook errors are rate-limited here. |
 | Downloads Hook | `ctx.downloads` | `will-download` hook. The replaceable `downloads` Core Plugin handles saves. If no plugin is loaded, the Host blocks the download and notifies with a fix suggestion. |
 | Protocol Hook | `ctx.protocols` | External URL schemes (`magnet:`, `mailto:`, and other `xdg-open` targets). The replaceable `external-links` Core Plugin prompts before `xdg-open`. Other plugins may claim a scheme. |
