@@ -11,7 +11,8 @@ Exact visual baseline for Cordicepts Chrome. **Do not invent sizes, radii, color
 - **Toolbar:** Height `40px`.
 - **Pill URL bar:** Height `32px`, `border-radius: 9999px`.
 - **Nav / menu icon buttons:** `28px × 28px` with a circular hover state.
-- **Favicons and icons:** `16px × 16px`, icon stroke `1.5px`.
+- **Favicons and icons:** `16px × 16px`, icon stroke `1.5px`. The bundled SVG icon helper uses this size and stroke, inheriting `currentColor`.
+- **Site Info icon:** Chromium Refresh 2023's left-side lock / site-info control inside the pill URL bar, using the same `16px × 16px` icon size. Do not invent a new control size.
 - **Hover URL preview pill:** Bottom-left Overlay Slot, height `22px`, `border-radius: 0 4px 0 0` (top-right radius only).
 - **3-dot menu Overlay:** Width `240px`, `border-radius: 8px`, subtle elevation shadow `0 2px 8px rgba(0, 0, 0, 0.15)` (light) / `0 2px 8px rgba(0, 0, 0, 0.45)` (dark).
 
@@ -108,3 +109,13 @@ When an Omarchy theme is detected, map its current palette onto the same token n
 | A distinct purple-tinted mix of background + accent | `--c-private-frame-bg` |
 
 If Omarchy theme files are missing or unreadable, fall back to the Chromium Refresh 2023 light/dark defaults above. Geometry and motion tokens never change with the theme.
+
+The Theme Core Plugin syncs this dark/light mode to websites by setting Chromium's `nativeTheme.themeSource` (so pages see the matching `prefers-color-scheme`). Override it in `cordis.yml` with `auto` (default, follow Omarchy / the OS), `dark`, or `light`.
+
+## UI density
+
+The `theme` plugin exposes `density: comfortable | compact` in `cordis.yml`. **`comfortable`** (the default) uses the layout geometry in this file (`34px` tab strip, `40px` toolbar, `32px` pill URL bar, `28px` icon buttons). **`compact`** is a tighter chrome density under the same radii, colors, and motion tokens; lock its exact reduced sizes during the M1.1 Visual Polish Gate — do not invent compact pixel values here.
+
+## Shared UI stylesheet and SVG icons
+
+The Host auto-injects a tiny shared stylesheet, `cordicepts-ui.css`, into every Slot and every `cordicepts://` internal page. It exposes the Theme Tokens above plus base components (buttons, inputs, cards, badges, hover states) so Core and community plugins look cohesive and automatically inherit the Omarchy / Chromium Refresh 2023 theme. Beside it, a tiny crisp single-stroke SVG icon helper (Chromium Refresh 2023 style, `16px`, stroke `1.5px`, inherits `currentColor`) is available to every Slot and internal page. Plugins must use these tokens, components, and icons — never hard-code a one-off palette or blurry raster icons.

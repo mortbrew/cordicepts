@@ -18,11 +18,11 @@ The Host installs these services and nothing more. If a hook has no handler, it 
 
 ### `ctx.tabs`
 
-Host tab primitives live here because the Host owns live Page Views: `moveToWindow(tabId, targetWindowId)` reattaches a live `WebContentsView` to another open window without reloading it, and `tab.setMeta` / `window.setMeta` store generic plugin metadata (used later by `workspaces`). The replaceable `tabs` Core Plugin adds a lightweight badge hook: `setBadge` / `clearBadge` attach a small icon and click handler to a tab. If you need badges, declare a required `inject` on `tabs`.
+Host tab primitives live here because the Host owns live Page Views: `moveToWindow(tabId, targetWindowId)` reattaches a live `WebContentsView` to another open window without reloading it, and `tab.setMeta` / `window.setMeta` store generic plugin metadata (used later by `workspaces`). The replaceable `tabs` Core Plugin includes **Pin Tab** (a compact favicon-only tab pinned to the left) and **Mute Tab**, and adds a lightweight badge hook: `setBadge` / `clearBadge` attach a small icon and click handler to a tab. If you need badges, declare a required `inject` on `tabs`. The Host also wires Linux MPRIS hardware media keys (Play/Pause/Next) so they control in-page media such as YouTube or Plex.
 
 ### `ctx.slots`
 
-`ctx.slots.register(name, { html, css, ts, onMessage })` mounts plain HTML/CSS/TS into a named Slot and tears it down via `ctx.effect()`. Named slots include a compact `toolbar-widgets` Slot next to the URL bar for live pills (Pomodoro, VPN status, download speed). Each chrome plugin's `edge` (`top` | `bottom` | `left` | `right` | `hidden`), `order`, and `visibility` (`visible` | `hidden` | `auto-hide`) are set in `cordis.yml`. See [4-Edge Host Layout](#4-edge-host-layout).
+`ctx.slots.register(name, { html, css, ts, onMessage })` mounts plain HTML/CSS/TS into a named Slot and tears it down via `ctx.effect()`. The Host auto-injects `cordicepts-ui.css` (shared buttons, inputs, cards, badges, hover states) and the SVG icon helper into every Slot and every `cordicepts://` page, so your UI inherits the Omarchy / Chromium Refresh 2023 theme automatically. Named slots include a compact `toolbar-widgets` Slot next to the URL bar for live pills (Pomodoro, VPN status, download speed). Each chrome plugin's `edge` (`top` | `bottom` | `left` | `right` | `hidden`), `order`, and `visibility` (`visible` | `hidden` | `auto-hide`) are set in `cordis.yml`. See [4-Edge Host Layout](#4-edge-host-layout).
 
 ### `ctx.downloads`
 
@@ -34,7 +34,7 @@ External URL schemes (`magnet:`, `mailto:`, other `xdg-open` targets). The repla
 
 ### `ctx.omnibox`
 
-URL bar suggestions only. The URL bar has zero built-in history, bookmarks, or search; those plugins (and an optional search plugin) register providers here. URL commit always treats `localhost`, IP addresses, `host:port` (for example `serenity:8080`), and `.local` / `.lan` / `.ts.net` / `.home` as direct URLs, never as search queries.
+URL bar suggestions only. The URL bar has zero built-in history, bookmarks, or search; those plugins (and an optional search plugin) register providers here. URL commit always treats `localhost`, IP addresses, `host:port` (for example `serenity:8080`), and `.local` / `.lan` / `.ts.net` / `.home` as direct URLs, never as search queries. An optional `search` plugin may define a `bangs:` map in its `cordis.yml` config (for example `aw` → Arch Wiki, `gh` → GitHub, `yt` → YouTube) while Cordicepts still ships zero default search engine. The `url-bar` Core Plugin also owns the left-side **Site Info** icon (HTTPS/TLS status) and a compact popover hook so `permissions` and `privacy` plugins can surface per-site controls (camera, mic, notifications, clear-site-data) without editing the URL bar.
 
 ### `ctx.menus`
 
@@ -68,14 +68,18 @@ Site permission prompts (mic, camera, notifications, clipboard, and the same pat
 
 Receives a URL from a second-instance launch or an external app click. A single-instance lock per profile/config (`app.requestSingleInstanceLock()`) routes those URLs to the running instance instead of spawning a conflicting process. Routing is configurable in `cordis.yml`: `last-focused` (default), `new-window`, a specific named workspace once `workspaces` is enabled, or `ask` (reuses the Handler Picker so the user chooses a window or workspace).
 
+### `ctx.secrets`
+
+Thin per-plugin secrets: `get`, `set`, and `delete`, scoped to your plugin and backed by Electron `safeStorage` / the Linux keyring. Use this for API keys and OAuth tokens. Never store secrets in plain-text `cordis.yml` — that file should stay safe to share as dotfiles.
+
 ### Other Host services
 
 | Service | ctx | Notes |
 | --- | --- | --- |
 | Overlay Slots | `ctx.overlays` | Tightly-sized floating Chrome; hidden when closed; click-outside dismiss. |
-| Theme Tokens | `ctx.theme` | CSS variables from `docs/DESIGN_TOKENS.md`. |
+| Theme Tokens | `ctx.theme` | CSS variables from `docs/DESIGN_TOKENS.md`. Also auto-injects `cordicepts-ui.css` and the SVG icon helper into every Slot and `cordicepts://` page. Syncs dark/light mode to websites via `nativeTheme.themeSource` (`auto`, `dark`, or `light` in `cordis.yml`) and exposes `density: comfortable` (default) or `compact`. |
 | Command Service | `ctx.commands` | Named actions (`new-tab`, `reload`, …). |
-| Plugin Storage | `ctx.storage` | Per-plugin data under `~/.local/share/cordicepts/plugin-data/<plugin>/`. |
+| Plugin Storage | `ctx.storage` | Per-plugin data under `~/.local/share/cordicepts/plugin-data/<plugin>/`. `cordicepts plugin remove <name>` keeps this folder by default; only `--purge` deletes it. |
 | Host Event Bus | `ctx.events` | Standard lifecycle events only (below). |
 
 ## Host Event Bus
@@ -88,7 +92,7 @@ Receives a URL from a second-instance launch or an external app click. A single-
 | `window:focus` / `window:blur` | The browser window gains or loses focus (including switching to another Hyprland window). |
 | `window:*` | Other window lifecycle events. |
 | `config:*` | Config load, reload, and validation/rollback. |
-| `plugin:error` | A Plugin threw and was isolated. |
+| `plugin:error` | A Plugin threw and was isolated by the error boundary. The Plugin Manager marks it `Error` and shows its stack trace plus **Reload** and **Disable** buttons. |
 | `system:idle` | The user has been idle. A thin Host helper wraps Electron's `powerMonitor.getSystemIdleTime()`. |
 
 ## Handler Picker (`canHandle`)
@@ -104,7 +108,7 @@ The same picker UI is reused when `ctx.externalOpen` routing is `ask`, so the us
 
 ## Peer plugins (`inject`)
 
-Core Plugins may expose their own Cordis services so others can extend them. Declare `inject` for each peer, marking it **required** or **optional** (for example a Pomodoro plugin requires `tabs` and may optionally use `notify`). If a required peer is disabled or missing, your plugin pauses cleanly — it does not crash the Host or other plugins — and the Host emits an actionable `ctx.notify` toast that names the missing plugin. The exact `inject` syntax is in `cordicepts.d.ts`.
+Core Plugins may expose their own Cordis services so others can extend them. Declare `inject` for each peer, marking it **required** or **optional** (for example a Pomodoro plugin requires `tabs` and may optionally use `notify`). If a required peer is disabled or missing, your plugin pauses cleanly — it does not crash the Host or other plugins — and the Host emits an actionable `ctx.notify` toast that names the missing plugin. Every plugin lifecycle and listener is also wrapped in an error boundary, so a throw never takes down the browser; the Plugin Manager shows the stack trace with **Reload** and **Disable**. The exact `inject` syntax is in `cordicepts.d.ts`.
 
 ## 4-Edge Host Layout
 
@@ -147,3 +151,4 @@ List it under `pomodoro:` in `cordis.yml` and hot-reload.
 | `cordicepts hooks` | Print all live Host hooks and running plugin services. |
 | `cordicepts plugin new <name>` | Scaffold a starter plugin in `~/.config/cordicepts/plugins/`, wired to `cordicepts.d.ts` and a `schemastery` schema. |
 | `cordicepts plugin install <git-url>` | Clone a community plugin into that folder and install `package.json` dependencies when present (not a plugin store). |
+| `cordicepts plugin remove <name>` | Remove the plugin files. Keeps `~/.local/share/cordicepts/plugin-data/<name>/` by default; pass `--purge` to delete that saved data too. |
