@@ -18,7 +18,7 @@ The Host installs these services and nothing more. If a hook has no handler, it 
 
 ### `ctx.tabs`
 
-Host tab primitives live here because the Host owns live Page Views: `moveToWindow(tabId, targetWindowId)` reattaches a live `WebContentsView` to another open window without reloading it, and `tab.setMeta` / `window.setMeta` store generic plugin metadata (used later by `workspaces`). The replaceable `tabs` Core Plugin includes **Pin Tab** (a compact favicon-only tab pinned to the left) and **Mute Tab**, and adds a lightweight badge hook: `setBadge` / `clearBadge` attach a small icon and click handler to a tab. If you need badges, declare a required `inject` on `tabs`. The Host also wires Linux MPRIS hardware media keys (Play/Pause/Next) so they control in-page media such as YouTube or Plex.
+Host tab primitives live here because the Host owns live Page Views: `moveToWindow(tabId, targetWindowId)` reattaches a live `WebContentsView` to another open window without reloading it, and `tab.setMeta` / `window.setMeta` store generic plugin metadata (used by the removable `tab-groups` Core Plugin, and later by `workspaces`). The replaceable `tabs` Core Plugin includes **Pin Tab** (a compact favicon-only tab pinned to the left) and **Mute Tab**, shows a crisp tooltip with the tab's full title and URL when you hover a shrunk tab, and adds a lightweight badge hook: `setBadge` / `clearBadge` attach a small icon and click handler to a tab. If you need badges, declare a required `inject` on `tabs`. The Host also wires Linux MPRIS hardware media keys (Play/Pause/Next) so they control in-page media such as YouTube or Plex.
 
 ### `ctx.slots`
 
@@ -38,7 +38,7 @@ URL bar suggestions only. The URL bar has zero built-in history, bookmarks, or s
 
 ### `ctx.menus`
 
-Right-click Context Menu and 3-dot App Menu items. Plugins register and unregister their own items cleanly.
+Right-click Context Menu and 3-dot App Menu items. Plugins register and unregister their own items cleanly. For example, the `privacy` plugin's optional `stripTrackingParams` toggle also registers a **Copy Clean Link** item, and `tab-groups` registers **Add to Group** / **Rename/Color Group** / **Ungroup**.
 
 ### `ctx.pages`
 
@@ -58,7 +58,7 @@ Scoped JS and scoped per-site CSS with URL pattern matching, uniform on web and 
 
 ### `ctx.net`
 
-Host-owned single `webRequest` listener per hook. Plugins are dispatched in `cordis.yml` order (first cancel/redirect wins; header edits chain).
+Host-owned single `webRequest` listener per hook. Plugins are dispatched in `cordis.yml` order (first cancel/redirect wins; header edits chain). The `privacy` Core Plugin uses this for optional `httpsOnly` upgrades (skipping localhost / LAN / Tailscale) and `stripTrackingParams`.
 
 ### `ctx.permissions`
 
@@ -78,7 +78,7 @@ Thin per-plugin secrets: `get`, `set`, and `delete`, scoped to your plugin and b
 | --- | --- | --- |
 | Overlay Slots | `ctx.overlays` | Tightly-sized floating Chrome; hidden when closed; click-outside dismiss. |
 | Theme Tokens | `ctx.theme` | CSS variables from `docs/DESIGN_TOKENS.md`. Also auto-injects `cordicepts-ui.css` and the SVG icon helper into every Slot and `cordicepts://` page. Syncs dark/light mode to websites via `nativeTheme.themeSource` (`auto`, `dark`, or `light` in `cordis.yml`) and exposes `density: comfortable` (default) or `compact`. |
-| Command Service | `ctx.commands` | Named actions (`new-tab`, `reload`, …). |
+| Command Service | `ctx.commands` | Named actions (`new-tab`, `reload`, …). Register a command here so the removable `command-palette` Core Plugin (`Ctrl+K`) can list it, along with open tabs and bookmarks (via `ctx.omnibox` / optional inject). |
 | Plugin Storage | `ctx.storage` | Per-plugin data under `~/.local/share/cordicepts/plugin-data/<plugin>/`. `cordicepts plugin remove <name>` keeps this folder by default; only `--purge` deletes it. |
 | Host Event Bus | `ctx.events` | Standard lifecycle events only (below). |
 
